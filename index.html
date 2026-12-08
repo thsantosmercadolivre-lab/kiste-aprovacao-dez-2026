@@ -1,0 +1,79 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Kiste · Aprovação de conteúdos · dez/2026</title><meta name="robots" content="noindex">
+<link rel="stylesheet" href="estilo.css"></head><body>
+<header><div class="in"><img src="pecas/logo.png" alt="KISTE">
+<h1>Conteúdos de dezembro para aprovar</h1>
+<p>São 22 peças: 2 carrosséis de depoimento, 8 carrosséis e 12 estáticos. Arraste para o lado para ver cada slide e abra a legenda. Em cada peça, clique em <b>Aprovado</b>, <b>Pedir ajuste</b> ou <b>Recusado</b>. A resposta chega na hora pra equipe.</p></div></header>
+<div class="barra"><div class="in">
+<button class="filtro on" data-f="todos">Todos</button><button class="filtro" data-f="pendente">Pendentes</button>
+<button class="filtro" data-f="Depoimento">Depoimentos</button><button class="filtro" data-f="Carrossel">Carrosséis</button><button class="filtro" data-f="Estático">Estáticos</button>
+<span class="prog" id="prog"></span></div></div>
+<main id="lista"></main>
+<div class="modal" id="modal"><div class="box"><h3>Antes de começar</h3><p>Seu nome, pra gente saber quem aprovou.</p>
+<input id="nome" placeholder="Seu nome" maxlength="80"><button id="okNome">Começar</button></div></div>
+<div class="toast" id="toast"></div>
+<script src="config.js"></script><script src="dados.js"></script>
+<script>
+const $ = (s, e = document) => e.querySelector(s);
+let nome = localStorage.getItem("kisteNome") || "", ultimo = {}, filtro = "todos";
+const toast = t => { const e = $("#toast"); e.textContent = t; e.classList.add("on"); setTimeout(() => e.classList.remove("on"), 2600); };
+const quando = d => new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+function pedirNome() { $("#modal").classList.add("on"); $("#nome").value = nome; $("#nome").focus(); }
+$("#okNome").onclick = () => { const v = $("#nome").value.trim(); if (!v) return; nome = v; localStorage.setItem("kisteNome", v); $("#modal").classList.remove("on"); };
+if (!nome) pedirNome();
+
+function card(p) {
+  const c = document.createElement("article"); c.className = "card"; c.dataset.id = p.id; c.dataset.tipo = p.tipo;
+  const slides = p.slides.map(s => s.video
+    ? `<video src="${s.video}" poster="${s.img}" controls playsinline preload="none"></video>`
+    : `<img src="${s.img}" loading="lazy" alt="">`).join("");
+  c.innerHTML = `<div class="topo"><span class="cod">${p.codigo}</span><h2>${p.titulo}<small>${p.tipo}${p.slides.length > 1 ? " · " + p.slides.length + " slides" : ""}</small></h2><span class="chip">Pendente</span></div>
+  <div class="trilho"><div class="slides">${slides}</div>${p.slides.length > 1 ? `<button class="seta e">‹</button><button class="seta d">›</button><span class="cont">1/${p.slides.length}</span>` : ""}<span class="tag-video">▶ Vídeo</span></div>
+  <details><summary>Ver legenda do post</summary><pre></pre></details>
+  <div class="acoes"><button class="aprovado">Aprovado</button><button class="ajuste">Pedir ajuste</button><button class="recusado">Recusado</button>
+  <div class="obs"><textarea placeholder="O que precisa mudar? (opcional no aprovado)"></textarea><button class="enviar">Enviar resposta</button></div><div class="ult"></div></div>`;
+  $("pre", c).textContent = p.legenda;
+  const tr = $(".slides", c), n = p.slides.length;
+  const idx = () => Math.round(tr.scrollLeft / tr.clientWidth);
+  const atual = () => { const i = idx(); if ($(".cont", c)) $(".cont", c).textContent = `${i + 1}/${n}`; $(".tag-video", c).style.display = p.slides[i] && p.slides[i].video ? "block" : "none";
+    tr.querySelectorAll("video").forEach((v, k) => { if (!v.paused && tr.children[i] !== v) v.pause(); }); };
+  tr.addEventListener("scroll", () => requestAnimationFrame(atual)); atual();
+  if (n > 1) { $(".seta.e", c).onclick = () => tr.scrollTo({ left: (idx() - 1) * tr.clientWidth, behavior: "smooth" });
+               $(".seta.d", c).onclick = () => tr.scrollTo({ left: (idx() + 1) * tr.clientWidth, behavior: "smooth" }); }
+  let escolha = null;
+  c.querySelectorAll(".acoes > button").forEach(b => b.onclick = () => {
+    escolha = b.className.replace(" on", ""); c.querySelectorAll(".acoes > button").forEach(x => x.classList.toggle("on", x === b));
+    if (escolha === "aprovado") return enviar(p, escolha, "", c);
+    $(".obs", c).classList.add("on"); $("textarea", c).placeholder = escolha === "ajuste" ? "O que precisa mudar?" : "Por que não? (ajuda a gente a acertar a próxima)"; $("textarea", c).focus();
+  });
+  $(".enviar", c).onclick = () => { const t = $("textarea", c).value.trim(); if (escolha === "ajuste" && !t) return toast("Escreve o que precisa mudar 🙂"); enviar(p, escolha, t, c); };
+  return c;
+}
+async function enviar(p, decisao, comentario, c) {
+  if (!nome) return pedirNome();
+  try {
+    const r = await fetch(SB.url, { method: "POST", headers: { ...sbHeaders(), Prefer: "return=minimal" },
+      body: JSON.stringify({ lote: SB.lote, peca: p.id, decisao, comentario: comentario || null, nome }) });
+    if (!r.ok) throw new Error(r.status);
+    ultimo[p.id] = { peca: p.id, decisao, comentario, nome, criado_em: new Date().toISOString() };
+    $(".obs", c).classList.remove("on"); $("textarea", c).value = ""; pintar(); toast(`${p.codigo}: ${ROTULO[decisao]} ✓`);
+  } catch (e) { toast("Não salvou. Confere a internet e tenta de novo."); }
+}
+function pintar() {
+  let feitos = 0;
+  document.querySelectorAll(".card").forEach(c => {
+    const u = ultimo[c.dataset.id], ch = $(".chip", c);
+    ch.className = "chip " + (u ? u.decisao : ""); ch.textContent = u ? ROTULO[u.decisao] : "Pendente";
+    c.querySelectorAll(".acoes > button").forEach(b => b.classList.toggle("on", !!u && b.classList.contains(u.decisao)));
+    $(".ult", c).textContent = u ? `${ROTULO[u.decisao]} por ${u.nome || "?"} em ${quando(u.criado_em)}${u.comentario ? ` · "${u.comentario}"` : ""}` : "";
+    if (u) feitos++;
+    const ok = filtro === "todos" || (filtro === "pendente" ? !u : c.dataset.tipo === filtro);
+    c.style.display = ok ? "" : "none";
+  });
+  $("#prog").textContent = `${feitos} de ${PECAS.length} avaliadas`;
+}
+document.querySelectorAll(".filtro").forEach(b => b.onclick = () => { filtro = b.dataset.f; document.querySelectorAll(".filtro").forEach(x => x.classList.toggle("on", x === b)); pintar(); });
+PECAS.forEach(p => $("#lista").appendChild(card(p)));
+async function carregar() { try { const v = await lerVotos(); ultimo = {}; v.forEach(x => { if (!ultimo[x.peca]) ultimo[x.peca] = x; }); } catch (e) {} pintar(); }
+carregar(); setInterval(carregar, 30000);
+</script></body></html>

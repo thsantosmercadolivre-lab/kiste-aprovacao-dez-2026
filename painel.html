@@ -1,0 +1,31 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Painel · respostas da Kiste</title><meta name="robots" content="noindex"><link rel="stylesheet" href="estilo.css">
+<style>
+.resumo{display:flex;gap:12px;flex-wrap:wrap;margin-top:16px}.resumo div{background:rgba(255,255,255,.1);border-radius:12px;padding:10px 16px;font-size:14px}.resumo b{font-size:22px;display:block}
+table{width:100%;border-collapse:collapse;background:#fff;border:1px solid var(--linha);border-radius:14px;overflow:hidden;font-size:14px}
+th,td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--linha);vertical-align:top}th{background:var(--off);font-size:12px;text-transform:uppercase;letter-spacing:.05em;color:var(--cinza)}
+td img{width:64px;border-radius:6px;display:block}.wrap{max-width:1180px;margin:0 auto;padding:24px 20px 60px}h2{margin:26px 0 12px;font-size:18px}
+</style></head><body>
+<header><div class="in"><img src="pecas/logo.png" alt="KISTE"><h1>Painel de respostas · dez/2026</h1>
+<p>Atualiza sozinho a cada 15 segundos. A vitrine que a Kiste vê é a <a href="./" style="color:#fff">página inicial</a>.</p>
+<div class="resumo" id="resumo"></div></div></header>
+<div class="wrap"><h2>Situação de cada peça (última resposta)</h2><table><thead><tr><th></th><th>Peça</th><th>Status</th><th>Quem</th><th>Comentário</th><th>Quando</th></tr></thead><tbody id="atual"></tbody></table>
+<h2>Histórico de cliques</h2><table><thead><tr><th>Quando</th><th>Peça</th><th>Clique</th><th>Quem</th><th>Comentário</th></tr></thead><tbody id="hist"></tbody></table></div>
+<script src="config.js"></script><script src="dados.js"></script>
+<script>
+const esc = s => (s || "").replace(/[&<>"]/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const quando = d => new Date(d).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+const P = Object.fromEntries(PECAS.map(p => [p.id, p]));
+async function rodar() {
+  let v; try { v = await lerVotos(); } catch (e) { return; }
+  const ult = {}; v.forEach(x => { if (!ult[x.peca]) ult[x.peca] = x; });
+  const cont = { aprovado: 0, ajuste: 0, recusado: 0 }; Object.values(ult).forEach(u => cont[u.decisao]++);
+  document.getElementById("resumo").innerHTML = `<div><b>${cont.aprovado}</b>aprovadas</div><div><b>${cont.ajuste}</b>com ajuste</div><div><b>${cont.recusado}</b>recusadas</div><div><b>${PECAS.length - Object.keys(ult).length}</b>pendentes</div>`;
+  document.getElementById("atual").innerHTML = PECAS.map(p => { const u = ult[p.id];
+    return `<tr><td><img src="${p.slides[0].img}"></td><td><b>${p.codigo}</b> · ${esc(p.titulo)}<br><small style="color:#5B6785">${p.tipo}</small></td>
+    <td><span class="chip ${u ? u.decisao : ""}">${u ? ROTULO[u.decisao] : "Pendente"}</span></td><td>${esc(u && u.nome)}</td><td>${esc(u && u.comentario)}</td><td>${u ? quando(u.criado_em) : ""}</td></tr>`; }).join("");
+  document.getElementById("hist").innerHTML = v.map(x => `<tr><td>${quando(x.criado_em)}</td><td><b>${P[x.peca] ? P[x.peca].codigo : ""}</b> ${esc(P[x.peca] ? P[x.peca].titulo : x.peca)}</td>
+    <td><span class="chip ${x.decisao}">${ROTULO[x.decisao]}</span></td><td>${esc(x.nome)}</td><td>${esc(x.comentario)}</td></tr>`).join("") || `<tr><td colspan="5">Nenhum clique ainda.</td></tr>`;
+}
+rodar(); setInterval(rodar, 15000);
+</script></body></html>
