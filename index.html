@@ -34,7 +34,7 @@ function card(p) {
   <div class="obs"><textarea placeholder="O que precisa mudar? (opcional no aprovado)"></textarea><button class="enviar">Enviar resposta</button></div><div class="ult"></div></div>`;
   $("pre", c).textContent = p.legenda;
   const tr = $(".slides", c), n = p.slides.length;
-  const idx = () => Math.round(tr.scrollLeft / tr.clientWidth);
+  const idx = () => Math.round(tr.scrollLeft / (tr.clientWidth || 1));
   const atual = () => { const i = idx(); if ($(".cont", c)) $(".cont", c).textContent = `${i + 1}/${n}`; $(".tag-video", c).style.display = p.slides[i] && p.slides[i].video ? "block" : "none";
     tr.querySelectorAll("video").forEach((v, k) => { if (!v.paused && tr.children[i] !== v) v.pause(); }); };
   tr.addEventListener("scroll", () => requestAnimationFrame(atual)); atual();
@@ -74,6 +74,7 @@ function pintar() {
 }
 document.querySelectorAll(".filtro").forEach(b => b.onclick = () => { filtro = b.dataset.f; document.querySelectorAll(".filtro").forEach(x => x.classList.toggle("on", x === b)); pintar(); });
 PECAS.forEach(p => $("#lista").appendChild(card(p)));
+document.querySelectorAll(".slides").forEach(s => s.dispatchEvent(new Event("scroll")));
 async function carregar() { try { const v = await lerVotos(); ultimo = {}; v.forEach(x => { if (!ultimo[x.peca]) ultimo[x.peca] = x; }); } catch (e) {} pintar(); }
 carregar(); setInterval(carregar, 30000);
 </script></body></html>
